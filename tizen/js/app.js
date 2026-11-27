@@ -692,8 +692,22 @@
     open(c, false);
   }
 
+  // How long to wait for the first playback-time update before hiding the spinner anyway.
+  var FIRST_FRAME_MS = 4000;
+
   function open(c, retry) {
-    var myGen = ++gen, url = urlOf(c);
+    var myGen = ++gen, url = urlOf(c), t0 = Date.now(), playCalled = false, shown = false, shownTimer = null;
+    function since() { return (Date.now() - t0) + "ms"; }
+    // AVPlay has no first-frame event. Its buffering events and the prepareAsync callback
+    // come before the decoder shows anything, so hiding the spinner there left a black,
+    // spinner-less screen until the first frame. The first playback-time update after
+    // play() is the closest signal that the picture is up; keep the spinner until then.
+    function frameShown(why) {
+      if (shown || myGen !== gen) return;
+      shown = true; clearTimeout(shownTimer);
+      if (!retryTimer) $("spinner").style.display = "none";
+      dbg("first frame " + channelKey(c.url) + " at " + since() + " (" + why + ")");
+    }
     if (!retry) started = false;
     if (!retry) {
     osd(c.game, c.provider + (queue.length > 1 ? "  ·  " + (qi + 1) + "/" + queue.length + "  ·  ▲▼ change stream" : ""), false);
@@ -701,18 +715,26 @@
     $("spinner").style.display = "";
     if (av) {
       try { av.stop(); av.close(); } catch (e) {}
+      dbg("open " + channelKey(c.url) + " (previous stream closed in " + since() + ")");
       try {
         av.open(url);
         av.setDisplayRect(0, 0, 1920, 1080);
         av.setListener({
-          onbufferingstart: function () { $("spinner").style.display = ""; },
-          onbufferingcomplete: function () { if (!retryTimer) $("spinner").style.display = "none"; },
+          onbufferingstart: function () { dbg("buffering start at " + since()); $("spinner").style.display = ""; },
+          onbufferingcomplete: function () {
+            dbg("buffering complete at " + since());
+            // Before the first frame this only means "enough data for prepare": keep the spinner.
+            if (shown && !retryTimer) $("spinner").style.display = "none";
+          },
+          oncurrentplaytime: function (ms) { if (playCalled) frameShown("playtime " + ms); },
           onstreamcompleted: function () { failed(c, myGen, "source ended"); },
           onerror: function (e) { failed(c, myGen, "error " + e); }
         });
         av.prepareAsync(function () {
             if (myGen !== gen) return;
-            $("spinner").style.display = "none"; av.play();
+            dbg("prepared at " + since());
+            av.play(); playCalled = true;
+            shownTimer = setTimeout(function () { frameShown("no playtime update"); }, FIRST_FRAME_MS);
             if (!started) {
               started = true; startedAt = Date.now();
               if (autoFmt) working[channelKey(c.url)] = fmt;
@@ -797,14 +819,14 @@
 
   // ---------- start ----------
   function tick() { $("clock").innerHTML = fmtTime(Date.now()); }
-  var started = false;
+  var booted = false;
   function start() {
     showTab("home");
     setFocus($("tab-home"));
     render(true);
     refresh(true);
-    if (started) return;
-    started = true;
+    if (booted) return;
+    booted = true;
     tick();
     setInterval(tick, 10000);
     setInterval(function () { if (scope === "app") refresh(false); }, 120000);
