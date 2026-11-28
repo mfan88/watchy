@@ -4,14 +4,16 @@ import type { Channel } from "@/lib/m3u";
 import type { Programme } from "@/lib/xmltv";
 import { Avatar } from "./Avatar";
 import { Guide } from "./Guide";
+import { Home } from "./Home";
 import { Player } from "./Player";
 import { Schedule } from "./Schedule";
 import { Stats } from "./Stats";
+import { buildGames } from "@/lib/games";
 import { matchupImage } from "@/lib/matchup";
 import { providerLogo } from "@/lib/providers";
 import { TeamPair } from "./TeamPair";
 import { ThemeToggle } from "./ThemeToggle";
-import { IconGuide, IconSchedule, IconStats, IconWifi } from "./icons";
+import { IconBack, IconGuide, IconHome, IconSchedule, IconStats, IconWifi } from "./icons";
 
 type View = "watch" | "schedule" | "guide" | "stats";
 type GuideData = { now: number; programmes: Programme[] };
@@ -24,6 +26,9 @@ export function App({ initial, initialError }: { initial: Channel[]; initialErro
   const [channelId, setChannelId] = useState(initial[0]?.id ?? "");
   const [playing, setPlaying] = useState(false);
   const [guide, setGuide] = useState<GuideData | null | "error">(null);
+  const [watching, setWatching] = useState(false); // false = home screen, true = player
+  const [heroName, setHeroName] = useState("");
+  const [start, setStart] = useState(0);
 
   // Keep the list fresh without a reload.
   useEffect(() => {
@@ -49,10 +54,22 @@ export function App({ initial, initialError }: { initial: Channel[]; initialErro
     return m;
   }, [channels]);
 
+  const programmes = guide && guide !== "error" ? guide.programmes : undefined;
+  const list = useMemo(() => buildGames(channels, programmes, Date.now()), [channels, programmes]);
+  const hero = list.find((g) => g.title === heroName) ?? list[0];
+
   const activeGame = games.has(gameName) ? gameName : [...games.keys()][0] ?? "";
-  const providers = games.get(activeGame) ?? [];
-  const current = providers.find((c) => c.id === channelId) ?? providers[0];
+  const gameFeeds = list.find((g) => g.title === activeGame)?.feeds ?? [];
+  const current = gameFeeds.find((c) => c.id === channelId) ?? gameFeeds[0];
   const onActive = useCallback((a: boolean) => setPlaying(a), []);
+  const onHome = view === "watch" && !watching;
+  // On the home screen the sidebar lists the featured game's streams.
+  const providers = onHome && hero ? hero.feeds : gameFeeds;
+
+  function watch(c: Channel) {
+    setGameName(c.game); setChannelId(c.id); setView("watch"); setWatching(true);
+    if (c.id !== current?.id || !playing) setStart((n) => n + 1);
+  }
 
   const nav: { id: Exclude<View, "watch">; label: string; icon: React.ReactNode }[] = [
     { id: "schedule", label: "Schedule", icon: <IconSchedule /> },
@@ -76,6 +93,9 @@ export function App({ initial, initialError }: { initial: Channel[]; initialErro
         <aside className="side">
           <div className="label">Menu</div>
           <nav className="nav">
+            <button className="nav-item" aria-current={onHome} onClick={() => { setView("watch"); setWatching(false); }}>
+              <IconHome />Home
+            </button>
             {nav.map((n) => (
               <button key={n.id} className="nav-item" aria-current={view === n.id} onClick={() => setView(view === n.id ? "watch" : n.id)}>
                 {n.icon}{n.label}
@@ -89,7 +109,7 @@ export function App({ initial, initialError }: { initial: Channel[]; initialErro
             {providers.map((c) => {
               const isCur = current?.id === c.id;
               return (
-                <button key={c.id} className="provider" aria-current={isCur && view === "watch"} onClick={() => { setChannelId(c.id); setView("watch"); }}>
+                <button key={c.id} className="provider" aria-current={isCur && view === "watch" && watching} onClick={() => watch(c)}>
                   <Avatar label={c.provider} src={providerLogo(c.provider)} />
                   <span className="name">{c.provider}</span>
                   {isCur && playing ? <span style={{ color: "var(--accent-text)" }} title="Playing"><IconWifi /></span> : <span className="dot" title="Live" />}
@@ -101,7 +121,7 @@ export function App({ initial, initialError }: { initial: Channel[]; initialErro
         </aside>
 
         <main className="main-wrap">
-          <div className="main">
+          <div className={onHome ? "main is-home" : "main"}>
             {/* Player stays mounted (hidden) so playback survives switching to Guide etc. */}
             <div hidden={view !== "watch"}>
               {error && channels.length === 0 ? (
@@ -110,21 +130,18 @@ export function App({ initial, initialError }: { initial: Channel[]; initialErro
                 <div className="empty"><h2>No live channels right now</h2><p>Channels appear here when games start. This page checks again every couple of minutes.</p></div>
               ) : (
                 <>
-                  {games.size > 1 && (
-                    <div className="games">
-                      {[...games.entries()].map(([g, list]) => (
-                        <button key={g} className="game" aria-current={g === activeGame} onClick={() => { setGameName(g); setChannelId(list[0].id); }}>
-                          <TeamPair away={list[0].away} home={list[0].home} fallback={g} />
-                          {g}
-                        </button>
-                      ))}
+                  {!watching && hero && <Home games={list} hero={hero} onHero={(g) => setHeroName(g.title)} onWatch={watch} playingId={playing ? current?.id : undefined} />}
+                  <div hidden={!watching}>
+                    <div className="watch-head">
+                      <button className="back" onClick={() => { setWatching(false); setHeroName(activeGame); }}><IconBack />All games</button>
+                      {current && <span className="watch-title">{current.game}<span className="sep">·</span><span>{current.provider}</span></span>}
                     </div>
-                  )}
-                  {current && <Player channelId={current.id} title={`${current.game} · ${current.provider}`} poster={matchupImage(current)} teams={{ away: current.away, home: current.home }} onActiveChange={onActive} />}
+                    {current && <Player channelId={current.id} title={`${current.game} · ${current.provider}`} poster={matchupImage(current)} teams={{ away: current.away, home: current.home }} onActiveChange={onActive} startSignal={start} />}
+                  </div>
                 </>
               )}
             </div>
-            {view === "guide" && <Guide channels={channels} guide={guide} onWatch={(c) => { setGameName(c.game); setChannelId(c.id); setView("watch"); }} />}
+            {view === "guide" && <Guide channels={channels} guide={guide} onWatch={watch} />}
             {view === "schedule" && <Schedule />}
             {view === "stats" && <Stats />}
           </div>

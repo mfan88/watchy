@@ -9,3 +9,5 @@ export const IconWifi = () => (<svg {...base} width={16} height={16} strokeWidth
 export const IconRefresh = () => (<svg {...base}><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>);
 export const IconPlay = ({ size = 20 }: { size?: number }) => (<svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M7 4.6v14.8a1 1 0 0 0 1.5.86l12-7.4a1 1 0 0 0 0-1.72l-12-7.4A1 1 0 0 0 7 4.6z" /></svg>);
 export const IconStop = () => (<svg width={18} height={18} viewBox="0 0 24 24" fill="currentColor" aria-hidden><rect x="5" y="5" width="14" height="14" rx="3" /></svg>);
+export const IconHome = () => (<svg {...base}><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z" /></svg>);
+export const IconBack = () => (<svg {...base} width={18} height={18}><path d="M15 5l-7 7 7 7" /></svg>);
