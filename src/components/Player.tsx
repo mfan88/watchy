@@ -123,17 +123,21 @@ export function Player({ channelId, provider, status: health, title, poster, tea
         if (!startedAt) startedAt = Date.now();
         setStatus("playing");
       };
-      // Buffering that never ends mid-play = a stall.
+      // Buffering that never ends mid-play = a stall. A paused video isn't stalled: pausing stops the
+      // timer, and buffering while paused doesn't start it (the next `waiting` after play does).
       const onWaiting = () => {
-        if (!startedAt) return;
+        if (!startedAt || video.paused) return;
         clearTimeout(stallTimer);
-        stallTimer = setTimeout(() => fail({ kind: "stall", engine: hls ? "hls.js" : "native" }), STALL_MS);
+        stallTimer = setTimeout(() => { if (!video.paused) fail({ kind: "stall", engine: hls ? "hls.js" : "native" }); }, STALL_MS);
       };
+      const onPause = () => clearTimeout(stallTimer);
       video.addEventListener("playing", onPlaying);
       video.addEventListener("waiting", onWaiting);
+      video.addEventListener("pause", onPause);
       ctl.signal.addEventListener("abort", () => {
         video.removeEventListener("playing", onPlaying);
         video.removeEventListener("waiting", onWaiting);
+        video.removeEventListener("pause", onPause);
         clearTimeout(stallTimer);
       });
       const tryPlay = () => video.play().catch(() => { if (!ctl.signal.aborted) setWant(false); }); // autoplay blocked: wait for a tap

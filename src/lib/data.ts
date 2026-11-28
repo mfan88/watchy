@@ -7,6 +7,7 @@ import { parseXmltv, type Programme } from "./xmltv";
 
 const REVALIDATE = 90; // seconds, playlist fallback and guide; the home server refreshes about every 5 min
 const HEALTH_TTL = 20_000; // channels.json is re-read at most every 20 s
+const RETRY_MS = 15_000; // after a failed refresh, serve that result this long before trying the home server again
 
 async function fetchSource(file: "playlist.m3u" | "guide.xml" | "channels.json", init: RequestInit & { next?: { revalidate: number } }) {
   // Never include the URL in errors/logs: it contains the secret.
@@ -34,8 +35,17 @@ export type ChannelsResult = {
 
 let last: { at: number; channels: Channel[]; source: "health" | "playlist" } | null = null;
 let inflight: Promise<ChannelsResult> | null = null;
+// The result of the last failed refresh (stale copy, playlist fallback or nothing), reused until `until`
+// so that an unreachable home server costs one timeout per RETRY_MS, not one per request.
+let failed: { until: number; result: ChannelsResult } | null = null;
 
 async function refresh(): Promise<ChannelsResult> {
+  const result = await tryRefresh();
+  failed = result.stale || result.error ? { until: Date.now() + RETRY_MS, result } : null;
+  return result;
+}
+
+async function tryRefresh(): Promise<ChannelsResult> {
   try {
     const res = await fetchSource("channels.json", { cache: "no-store" });
     const { channels, server } = parseHealth(await res.json());
@@ -65,6 +75,7 @@ export async function getChannels(): Promise<ChannelsResult> {
     log("info", "channels.cache", { cache: "hit", ageSec: Math.round((Date.now() - last.at) / 1000), count: last.channels.length });
     return { channels: last.channels, error: false, stale: false, updatedAt: last.at, source: "health" };
   }
+  if (failed && Date.now() < failed.until) return failed.result;
   // One upstream request at a time, however many viewers ask.
   inflight ??= refresh().finally(() => { inflight = null; });
   return inflight;

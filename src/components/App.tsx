@@ -100,6 +100,8 @@ export function App({ initial, initialError, initialStale = false, initialUpdate
   function onFail(f: Failure): boolean {
     const cur = current;
     if (!cur) return false;
+    // These fail the same way on every stream, so switching would only hop through all of them.
+    if (f.kind === "auth" || f.kind === "unsupported") return false;
     tried.current.add(cur.id);
     const next = nextAlternate(cur);
     if (!next) {
