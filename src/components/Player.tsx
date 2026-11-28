@@ -28,13 +28,18 @@ async function waitUntilReady(url: string, signal: AbortSignal, onAttempt: (n: n
   throw new Error("Stream did not start in time.");
 }
 
-export function Player({ channelId, title, poster, teams, onActiveChange }: { channelId: string; title: string; poster?: string; teams?: { away?: string; home?: string }; onActiveChange?: (active: boolean) => void }) {
+export function Player({ channelId, title, poster, teams, onActiveChange, startSignal = 0 }: { channelId: string; title: string; poster?: string; teams?: { away?: string; home?: string }; onActiveChange?: (active: boolean) => void; startSignal?: number }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [want, setWant] = useState(false);
   const [nonce, setNonce] = useState(0);
   const [status, setStatus] = useState<Status>("idle");
   const [attempt, setAttempt] = useState(1);
   const [error, setError] = useState("");
+
+  // A Watch press elsewhere (home screen) starts playback right away.
+  useEffect(() => {
+    if (startSignal) { setNonce((n) => n + 1); setWant(true); }
+  }, [startSignal]);
 
   useEffect(() => {
     onActiveChange?.(status === "playing");
