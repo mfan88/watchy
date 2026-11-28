@@ -38,10 +38,16 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(22), dp(10), dp(22), dp(10))
             isFocusable = true
         }
+        fun outline(label: String) = text(label, 15f, R.color.text_dim, label = true).apply {
+            setTextColor(resources.getColorStateList(R.color.pill_text, theme))
+            setBackgroundResource(R.drawable.outline_pill_bg)
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            isFocusable = true
+        }
         val homeTab = pill("Home")
-        val settings = pill("Settings")
+        val settings = outline("Settings")
         settings.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
-        val signOut = pill("Sign out")
+        val signOut = outline("Sign out")
         signOut.setOnClickListener { api.signOut(); toSetup(null) }
         val guideTab = pill("Guide")
         tabs = listOf(homeTab, guideTab)
@@ -49,12 +55,12 @@ class MainActivity : AppCompatActivity() {
             t.setOnClickListener { show(i) }
             t.setOnFocusChangeListener { _, f -> if (f) show(i) }
         }
-        clock = text("", 17f, R.color.text_dim)
+        clock = text("", 17f, R.color.text, label = true)
 
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(48), dp(24), dp(48), dp(12))
+            setPadding(dp(48), dp(22), dp(48), dp(12))
             addView(Wordmark.view(this@MainActivity, 30f), lp().apply { marginEnd = dp(36) })
             addView(homeTab, lp().apply { marginEnd = dp(6) })
             addView(guideTab)
@@ -63,11 +69,11 @@ class MainActivity : AppCompatActivity() {
             addView(settings, lp().apply { marginEnd = dp(6) })
             addView(signOut)
         }
+        // The bar floats over the content so Home's hero art can run up behind it.
         content = FrameLayout(this)
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(bar, lp(MATCH))
-            addView(content, lp(MATCH, 0).apply { weight = 1f })
+        setContentView(FrameLayout(this).apply {
+            addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
+            addView(bar, FrameLayout.LayoutParams(MATCH, WRAP))
         })
         show(0)
         homeTab.requestFocus()
@@ -79,7 +85,9 @@ class MainActivity : AppCompatActivity() {
         if (content.childCount > 0 && i == current) return
         current = i
         content.removeAllViews()
-        content.addView(if (i == 0) home else guideView, FrameLayout.LayoutParams(MATCH, MATCH))
+        content.addView(if (i == 0) home else guideView, FrameLayout.LayoutParams(MATCH, MATCH).apply {
+            topMargin = if (i == 0) 0 else dp(HomeView.TOP_BAR)
+        })
         render()
     }
 
@@ -119,8 +127,10 @@ class MainActivity : AppCompatActivity() {
         try {
             channels = api.channels()
             guide = runCatching { api.guide() }.getOrNull() ?: guide
+            val first = !loaded
             loaded = true
             home.error = null
+            if (first && current == 0) { render(); if (tabs[0].hasFocus()) home.focusHero(); return }
         } catch (e: AuthException) {
             toSetup(e.message); return
         } catch (e: ApiException) {

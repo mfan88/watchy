@@ -73,6 +73,16 @@ jobs:
         with:
           name: android
           path: dist/*
+      # PRs: render the TV screens on the JVM so UI changes can be reviewed without a device.
+      - name: Screenshots
+        if: github.event_name == 'pull_request'
+        working-directory: android
+        run: ./gradlew recordPaparazziDebug
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: android-screenshots
+          path: android/app/src/test/snapshots/images/*
 
   tizen:
     name: Samsung TV (.wgt)
