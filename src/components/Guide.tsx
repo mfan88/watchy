@@ -2,9 +2,11 @@
 import { useState } from "react";
 import type { Channel } from "@/lib/m3u";
 import type { Programme } from "@/lib/xmltv";
+import { compareFeeds } from "@/lib/games";
 import { matchupImage } from "@/lib/matchup";
 import { providerLogo } from "@/lib/providers";
 import { Avatar } from "./Avatar";
+import { STATUS_TEXT } from "./StreamButton";
 import { TeamPair } from "./TeamPair";
 
 const SEP = " · ";
@@ -66,11 +68,11 @@ export function Guide({ channels, guide, onWatch }: { channels: Channel[]; guide
               </button>
               {isOpen && (
                 <div className="streams">
-                  {ev.channels.map((c) => (
-                    <button key={c.id} className="stream" onClick={() => onWatch(c)}>
+                  {[...ev.channels].sort(compareFeeds).map((c) => (
+                    <button key={c.id} className="stream" disabled={c.playable === false} onClick={() => onWatch(c)}>
                       <Avatar label={c.provider} src={providerLogo(c.provider)} />
-                      <span className="name">{c.provider}</span>
-                      <span className="watch">Watch</span>
+                      <span className="name">{c.provider}{c.status && <span className={`chip-status ${c.status}`}><span className="sdot" aria-hidden />{STATUS_TEXT[c.status]}</span>}</span>
+                      <span className="watch">{c.playable === false ? "" : "Watch"}</span>
                     </button>
                   ))}
                 </div>
