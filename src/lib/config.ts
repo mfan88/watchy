@@ -8,7 +8,7 @@ export function htvConfig() {
   return { base, secret };
 }
 
-export function sourceUrl(file: "playlist.m3u" | "guide.xml") {
+export function sourceUrl(file: "playlist.m3u" | "guide.xml" | "channels.json") {
   const { base, secret } = htvConfig();
   return `${base}/${secret}/${file}`;
 }

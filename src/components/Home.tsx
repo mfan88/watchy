@@ -3,14 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import type { Channel } from "@/lib/m3u";
 import { duration, type Game } from "@/lib/games";
 import { matchupImage } from "@/lib/matchup";
-import { providerLogo } from "@/lib/providers";
 import { teamColor, teamLogo } from "@/lib/teams";
-import { Avatar } from "./Avatar";
 import { IconPlay } from "./icons";
+import { StreamButton } from "./StreamButton";
 import { TeamPair } from "./TeamPair";
 
 const fmtTime = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const streams = (g: Game) => `${g.feeds.length} ${g.feeds.length === 1 ? "stream" : "streams"}`;
+function streams(g: Game) {
+  const down = g.feeds.filter((c) => c.playable === false).length;
+  return `${g.feeds.length} ${g.feeds.length === 1 ? "stream" : "streams"}${down ? ` · ${down} unavailable` : ""}`;
+}
 
 /**
  * Netflix-style home: one featured game up top (art, logos, progress, Watch
@@ -34,6 +36,7 @@ export function Home({ games, hero, onHero, onWatch, playingId }: {
   const timed = hero.start != null && hero.end != null && hero.end > hero.start;
   const pct = timed ? Math.min(1, Math.max(0, (now - hero.start!) / (hero.end! - hero.start!))) : 0;
   const resume = hero.feeds.find((c) => c.id === playingId);
+  const best = hero.feeds.find((c) => c.playable !== false);
   const rows = [
     { name: "Live now", list: games.filter((g) => g.live) },
     { name: "Starting soon", list: games.filter((g) => !g.live) },
@@ -83,16 +86,12 @@ export function Home({ games, hero, onHero, onWatch, playingId }: {
             </div>
           )}
           <div className="hero-actions">
-            <button className="btn btn-watch" onClick={() => onWatch(resume ?? hero.feeds[0])}>
-              <IconPlay size={18} />{resume ? "Back to stream" : hero.live ? "Watch live" : "Watch"}
+            <button className="btn btn-watch" disabled={!resume && !best} onClick={() => { const c = resume ?? best; if (c) onWatch(c); }}>
+              <IconPlay size={18} />{resume ? "Back to stream" : !best ? "Currently unavailable" : hero.live ? "Watch live" : "Watch"}
             </button>
-            {hero.feeds.length > 1 && hero.feeds.map((c) => (
-              <button key={c.id} className="stream-chip" onClick={() => onWatch(c)} aria-label={`Watch on ${c.provider}`}>
-                <Avatar label={c.provider} src={providerLogo(c.provider)} />
-                <span>{c.provider}</span>
-              </button>
-            ))}
+            {hero.feeds.map((c) => <StreamButton key={c.id} c={c} current={c.id === playingId} playing={c.id === playingId} onWatch={onWatch} />)}
           </div>
+          {!best && <p className="hero-note" role="status">Every stream for this game is down right now. This page checks again every 30 seconds.</p>}
         </div>
       </section>
 
@@ -103,14 +102,18 @@ export function Home({ games, hero, onHero, onWatch, playingId }: {
             {r.list.map((g) => {
               const img = matchupImage(g);
               return (
-                <button key={g.title} className="game-card" aria-current={g.title === hero.title} onClick={() => pick(g)}>
+                <button key={g.title} className={g.available ? "game-card" : "game-card is-down"} aria-current={g.title === hero.title} onClick={() => pick(g)}>
                   <span className="game-thumb">
                     {img ? (
                       <img src={img} alt="" width={320} height={180} loading="lazy" decoding="async" />
                     ) : (
                       <span className="thumb-pair"><TeamPair away={g.away} home={g.home} fallback={g.title} /></span>
                     )}
-                    <span className={g.live ? "tag live" : "tag soon"}><span className="pip" />{g.live ? "Live" : g.start ? fmtTime.format(g.start) : "Soon"}</span>
+                    {g.available ? (
+                      <span className={g.live ? "tag live" : "tag soon"}><span className="pip" />{g.live ? "Live" : g.start ? fmtTime.format(g.start) : "Soon"}</span>
+                    ) : (
+                      <span className="tag down">Unavailable</span>
+                    )}
                     {g.feeds.some((c) => c.id === playingId) && <span className="now-playing">Playing</span>}
                   </span>
                   <span className="game-name">{g.title}</span>
