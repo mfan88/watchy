@@ -13,7 +13,7 @@ import { matchupImage } from "@/lib/matchup";
 import { providerLogo } from "@/lib/providers";
 import { TeamPair } from "./TeamPair";
 import { ThemeToggle } from "./ThemeToggle";
-import { IconBack, IconGuide, IconHome, IconSchedule, IconStats, IconWifi } from "./icons";
+import { IconBack, IconWifi } from "./icons";
 
 type View = "watch" | "schedule" | "guide" | "stats";
 type GuideData = { now: number; programmes: Programme[] };
@@ -63,18 +63,25 @@ export function App({ initial, initialError }: { initial: Channel[]; initialErro
   const current = gameFeeds.find((c) => c.id === channelId) ?? gameFeeds[0];
   const onActive = useCallback((a: boolean) => setPlaying(a), []);
   const onHome = view === "watch" && !watching;
-  // On the home screen the sidebar lists the featured game's streams.
-  const providers = onHome && hero ? hero.feeds : gameFeeds;
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 40);
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  function goHome() { setView("watch"); setWatching(false); window.scrollTo({ top: 0 }); }
 
   function watch(c: Channel) {
     setGameName(c.game); setChannelId(c.id); setView("watch"); setWatching(true);
+    window.scrollTo({ top: 0 });
     if (c.id !== current?.id || !playing) setStart((n) => n + 1);
   }
 
-  const nav: { id: Exclude<View, "watch">; label: string; icon: React.ReactNode }[] = [
-    { id: "schedule", label: "Schedule", icon: <IconSchedule /> },
-    { id: "guide", label: "Guide", icon: <IconGuide /> },
-    { id: "stats", label: "Stats", icon: <IconStats /> },
+  const nav: { id: Exclude<View, "watch">; label: string }[] = [
+    { id: "schedule", label: "Schedule" },
+    { id: "guide", label: "Guide" },
+    { id: "stats", label: "Stats" },
   ];
 
   async function logout() {
@@ -83,45 +90,22 @@ export function App({ initial, initialError }: { initial: Channel[]; initialErro
   }
 
   return (
-    <div className="page">
-      <div className="shell">
-        <div className="logo"><span>watchy</span></div>
-        <div className="bar">
-          <div className="tab"><ThemeToggle /></div>
+    <div className="app">
+      <header className={onHome && !scrolled ? "topnav" : "topnav solid"}>
+        <button className="logo" onClick={goHome} aria-label="watchy home"><span>watchy</span></button>
+        <nav className="topnav-links" aria-label="Main">
+          <button aria-current={onHome || (view === "watch" && watching)} onClick={goHome}>Home</button>
+          {nav.map((n) => (
+            <button key={n.id} aria-current={view === n.id} onClick={() => setView(n.id)}>{n.label}</button>
+          ))}
+        </nav>
+        <div className="topnav-right">
+          <ThemeToggle />
+          <button className="signout" onClick={logout}>Log out</button>
         </div>
+      </header>
 
-        <aside className="side">
-          <div className="label">Menu</div>
-          <nav className="nav">
-            <button className="nav-item" aria-current={onHome} onClick={() => { setView("watch"); setWatching(false); }}>
-              <IconHome />Home
-            </button>
-            {nav.map((n) => (
-              <button key={n.id} className="nav-item" aria-current={view === n.id} onClick={() => setView(view === n.id ? "watch" : n.id)}>
-                {n.icon}{n.label}
-              </button>
-            ))}
-          </nav>
-          <div className="hr" />
-          <div className="label">Stream providers</div>
-          <div className="providers">
-            {providers.length === 0 && <div className="label">None live right now</div>}
-            {providers.map((c) => {
-              const isCur = current?.id === c.id;
-              return (
-                <button key={c.id} className="provider" aria-current={isCur && view === "watch" && watching} onClick={() => watch(c)}>
-                  <Avatar label={c.provider} src={providerLogo(c.provider)} />
-                  <span className="name">{c.provider}</span>
-                  {isCur && playing ? <span style={{ color: "var(--accent-text)" }} title="Playing"><IconWifi /></span> : <span className="dot" title="Live" />}
-                </button>
-              );
-            })}
-          </div>
-          <div className="logout"><button onClick={logout}>Log out</button></div>
-        </aside>
-
-        <main className="main-wrap">
-          <div className={onHome ? "main is-home" : "main"}>
+        <main className={onHome ? "content is-home" : "content"}>
             {/* Player stays mounted (hidden) so playback survives switching to Guide etc. */}
             <div hidden={view !== "watch"}>
               {error && channels.length === 0 ? (
@@ -137,6 +121,17 @@ export function App({ initial, initialError }: { initial: Channel[]; initialErro
                       {current && <span className="watch-title">{current.game}<span className="sep">·</span><span>{current.provider}</span></span>}
                     </div>
                     {current && <Player channelId={current.id} title={`${current.game} · ${current.provider}`} poster={matchupImage(current)} teams={{ away: current.away, home: current.home }} onActiveChange={onActive} startSignal={start} />}
+                    {gameFeeds.length > 1 && (
+                      <div className="stream-switch" role="group" aria-label="Streams">
+                        {gameFeeds.map((c) => (
+                          <button key={c.id} className="stream-chip" aria-current={c.id === current?.id} onClick={() => watch(c)}>
+                            <Avatar label={c.provider} src={providerLogo(c.provider)} />
+                            <span>{c.provider}</span>
+                            {c.id === current?.id && playing && <span className="on-air" title="Playing"><IconWifi /></span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </>
               )}
@@ -144,9 +139,7 @@ export function App({ initial, initialError }: { initial: Channel[]; initialErro
             {view === "guide" && <Guide channels={channels} guide={guide} onWatch={watch} />}
             {view === "schedule" && <Schedule />}
             {view === "stats" && <Stats />}
-          </div>
         </main>
-      </div>
     </div>
   );
 }
