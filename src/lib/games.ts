@@ -1,4 +1,4 @@
-import type { Channel } from "./m3u";
+import type { Channel, Status } from "./m3u";
 import type { Programme } from "./xmltv";
 
 /** One matchup with all of its feeds (same rules as the Android TV home). */
@@ -11,7 +11,15 @@ export type Game = {
   end?: number;
   live: boolean;
   desc?: string;
+  available: boolean; // at least one stream isn't down
 };
+
+const RANK: Record<Status, number> = { ok: 0, unstable: 1, unchecked: 2, down: 3 };
+
+/** Best stream first: working before flaky before untested before down, then health score, then home/away feed. */
+export function compareFeeds(a: Channel, b: Channel) {
+  return RANK[a.status ?? "unchecked"] - RANK[b.status ?? "unchecked"] || (b.score ?? 0) - (a.score ?? 0) || feedRole(a) - feedRole(b);
+}
 
 type Role = 0 | 1 | 2; // home, away, other
 
@@ -38,8 +46,12 @@ export function buildGames(channels: Channel[], programmes: Programme[] | undefi
   return [...byGame.entries()]
     .map(([title, feeds]) => {
       const p = prog.get(title);
-      const sorted = [...feeds].sort((a, b) => feedRole(a) - feedRole(b));
-      return { title, feeds: sorted, away: sorted[0].away, home: sorted[0].home, start: p?.s, end: p?.e, live: !p || now >= p.s, desc: p?.d };
+      const sorted = [...feeds].sort(compareFeeds);
+      // channels.json says which games are on; the guide fills in times when it has them.
+      const group = sorted.find((c) => c.group)?.group;
+      const start = p?.s ?? sorted.find((c) => c.start)?.start;
+      const live = group ? group !== "Upcoming" : !p || now >= p.s;
+      return { title, feeds: sorted, away: sorted[0].away, home: sorted[0].home, start, end: p?.e, live, desc: p?.d, available: sorted.some((c) => c.playable !== false) };
     })
     .sort((a, b) => Number(!a.live) - Number(!b.live) || (a.start ?? 0) - (b.start ?? 0));
 }

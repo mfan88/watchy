@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const config: NextConfig = {
   poweredByHeader: false,
+  output: "standalone", // self-hosted Docker image (see Dockerfile); ignored by Vercel
   async headers() {
     return [
       {

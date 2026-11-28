@@ -1,14 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE, verifySession } from "@/lib/session";
+import { USER_HEADER } from "@/lib/request";
 
 const PUBLIC = ["/login", "/api/login"];
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  if (PUBLIC.includes(pathname)) return NextResponse.next();
+  // The signed-in username is passed to routes (for logs) in a header the
+  // client can never set itself.
+  const headers = new Headers(req.headers);
+  headers.delete(USER_HEADER);
+  if (PUBLIC.includes(pathname)) return NextResponse.next({ request: { headers } });
 
   const user = await verifySession(req.cookies.get(COOKIE)?.value);
-  if (user) return NextResponse.next();
+  if (user) {
+    headers.set(USER_HEADER, user);
+    return NextResponse.next({ request: { headers } });
+  }
 
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });

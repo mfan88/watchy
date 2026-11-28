@@ -8,7 +8,18 @@ export type Channel = {
   away?: string; // team codes when game looks like "AWY @ HOM"
   home?: string;
   logo?: string; // tvg-logo, if the playlist ever provides one
+  // From channels.json (absent when the list came from the playlist fallback):
+  status?: Status;
+  playable?: boolean; // false only when status is "down"
+  score?: number;
+  role?: string; // home | away | national | french ...
+  group?: string; // Live now | Upcoming | NHL
+  start?: number; // epoch ms
+  alternates?: string[]; // other channel ids for the same game, best first
 };
+
+/** ok: a source works · unstable: works but flaky · unchecked: not tested yet · down: every source failed */
+export type Status = "ok" | "unstable" | "unchecked" | "down";
 
 const SEP = " · ";
 
