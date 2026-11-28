@@ -37,7 +37,7 @@ class ScreensTest {
     @Test fun home() {
         val v = HomeView(paparazzi.context) {}
         v.bind(Games.build(channels, guide))
-        paparazzi.snapshot(shell(v))
+        paparazzi.snapshot(v) // the real top bar floats over Home; it isn't drawn here
     }
 
     @Test fun guide() {
